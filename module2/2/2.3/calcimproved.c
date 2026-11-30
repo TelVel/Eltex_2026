@@ -2,30 +2,28 @@
 #include <stdio.h>
 #include "calcimproved.h"
 
-int main() {
+int main(void) {
     float a = 0, b = 0;
-    int option;
     int cmd = 1;
-    float (*operations[])(float, float) = {sum, sub, mult, div, powa};
-    int n = sizeof(operations) / sizeof(operations[0]);
+
     while (cmd) {
         printf("Menu\n");
-        printf("1. Summary of two nubmers\n");
-        printf("2. Subtract b from a\n");
-        printf("3. Multiply a and b\n");
-        printf("4. Divide a by b\n");
-        printf("5. Power a by b\n");
+        for (int i = 0; i < operations_count; i++)
+            printf("%d. %s\n", i + 1, operations[i].title);
         printf("0. Exit\n");
         printf("Enter Option: ");
-        scanf("%d", &cmd);
+        if (scanf("%d", &cmd) != 1) break;
         fseek(stdin, 0, SEEK_END);
-        if (cmd != 0)
-        {
-            printf("Enter your numbers: ");
-            scanf("%f %f", &a, &b);
-            b = operations[cmd - 1](a, b);
-            if (b != INFINITY) printf("Result: %f\n ", b); else printf("Can't divide by zero\n");
+        if (cmd == 0) break;
+        if (cmd < 1 || cmd > operations_count) {
+            printf("Unknown option\n");
+            continue;
         }
+        printf("Enter your numbers: ");
+        if (scanf("%f %f", &a, &b) != 2) break;
+        b = operations[cmd - 1].fn(a, b);
+        if (b != INFINITY) printf("Result: %f\n ", b);
+        else printf("Can't divide by zero\n");
     }
-    (void)n;
+    return 0;
 }

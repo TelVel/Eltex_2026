@@ -58,6 +58,11 @@ int main(void) {
     check_plugin("lib/libmult.so", "mult", "*", 6.0f, 7.0f, 42.0f, 0);
     check_plugin("lib/libdiv.so", "div", "/", 1.0f, 0.0f, 0.0f, 1);
     check_plugin("lib/libpower.so", "powa", "^", 3.0f, 2.0f, 9.0f, 0);
+    check_plugin("lib/libsum.so", "plugin_calc", "+", 2.0f, 2.0f, 4.0f, 0);
+    check_plugin("lib/libsub.so", "plugin_calc", "-", 2.0f, 5.0f, -3.0f, 0);
+    check_plugin("lib/libmult.so", "plugin_calc", "*", 6.0f, 7.0f, 42.0f, 0);
+    check_plugin("lib/libdiv.so", "plugin_calc", "/", 1.0f, 0.0f, 0.0f, 1);
+    check_plugin("lib/libpower.so", "plugin_calc", "^", 3.0f, 2.0f, 9.0f, 0);
 
     if (failed) {
         printf("%d test(s) failed\n", failed);

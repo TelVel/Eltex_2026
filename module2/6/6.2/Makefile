@@ -2,25 +2,24 @@ CC = gcc
 CFLAGS = -Wall -Wextra -std=c11 -D_GNU_SOURCE
 
 TARGET = loglist
-OBJS = loglist.o loglistfunc.o
+LIB = libloglist.so
 TEST = test_loglist
-TESTOBJS = test_loglist.o loglistfunc.o
 
 .PHONY: all clean test
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $@ $(OBJS)
+$(LIB): loglistfunc.c loglist.h
+	$(CC) $(CFLAGS) -fPIC -shared -o $@ loglistfunc.c
 
-$(TEST): $(TESTOBJS)
-	$(CC) $(CFLAGS) -o $@ $(TESTOBJS)
+$(TARGET): loglist.c loglist.h $(LIB)
+	$(CC) $(CFLAGS) -o $@ loglist.c -L. -lloglist -Wl,-rpath,'$$ORIGIN'
+
+$(TEST): test_loglist.c loglist.h $(LIB)
+	$(CC) $(CFLAGS) -o $@ test_loglist.c -L. -lloglist -Wl,-rpath,'$$ORIGIN'
 
 test: $(TEST)
 	./$(TEST)
 
-%.o: %.c loglist.h
-	$(CC) $(CFLAGS) -c $< -o $@
-
 clean:
-	rm -f $(OBJS) test_loglist.o $(TARGET) $(TEST)
+	rm -f $(LIB) $(TARGET) $(TEST)
