@@ -7,7 +7,7 @@ insert:
 remove:
 	sudo rmmod ip_blacklist.ko
 show:
-	dmesg | tail -1
+	dmesg | tail -10
 see_info:
 	modinfo -a ip_blacklist.ko
 	modinfo -d ip_blacklist.ko

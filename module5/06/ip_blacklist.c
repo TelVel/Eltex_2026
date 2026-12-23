@@ -26,38 +26,28 @@ static struct nf_hook_ops nfho;
 static bool is_blacklisted(__be32 ip)
 {
     struct blacklist_entry *entry;
-    bool found = false;
 
     spin_lock(&blacklist_lock);
     list_for_each_entry(entry, &blacklist, list) {
         if (entry->ip == ip) {
-            found = true;
-            break;
+            spin_unlock(&blacklist_lock);
+            return true;
         }
     }
     spin_unlock(&blacklist_lock);
-
-    return found;
+    return false;
 }
 
 static unsigned int hook_func_out(void *priv,
                                   struct sk_buff *skb,
                                   const struct nf_hook_state *state)
 {
-    struct iphdr *iph;
-    __be32 dst_ip;
+    struct iphdr *iph = ip_hdr(skb);
 
-    iph = ip_hdr(skb);
-    if (!iph)
-        return NF_ACCEPT;
-
-    dst_ip = iph->daddr;
-
-    if (is_blacklisted(dst_ip)) {
-        pr_info("Chrdev: DROP outgoing packet to %pI4\n", &dst_ip);
+    if (iph && is_blacklisted(iph->daddr)) {
+        pr_info("Chrdev: DROP outgoing packet to %pI4\n", &iph->daddr);
         return NF_DROP;
     }
-
     return NF_ACCEPT;
 }
 
@@ -67,86 +57,58 @@ static ssize_t proc_read(struct file *file, char __user *buf,
     struct blacklist_entry *entry;
     char *kbuf;
     int len = 0;
-    size_t max_len = 4096;
 
     if (*ppos > 0)
         return 0;
 
-    kbuf = kzalloc(max_len, GFP_KERNEL);
+    kbuf = kzalloc(4096, GFP_KERNEL);
     if (!kbuf)
         return -ENOMEM;
 
     spin_lock(&blacklist_lock);
-    list_for_each_entry(entry, &blacklist, list) {
-        len += scnprintf(kbuf + len, max_len - len, "%pI4\n", &entry->ip);
-        if (len >= max_len - 16)
-            break;
-    }
+    list_for_each_entry(entry, &blacklist, list)
+        len += scnprintf(kbuf + len, 4096 - len, "%pI4\n", &entry->ip);
     spin_unlock(&blacklist_lock);
 
-    if (copy_to_user(buf, kbuf, len)) {
-        kfree(kbuf);
-        return -EFAULT;
-    }
+    if (copy_to_user(buf, kbuf, len))
+        len = -EFAULT;
+    else
+        *ppos += len;
 
     kfree(kbuf);
-    *ppos += len;
     return len;
 }
 
 static ssize_t proc_write(struct file *file, const char __user *buf,
                           size_t count, loff_t *ppos)
 {
-    char *kbuf;
+    char kbuf[128];
     char *cmd, *ip_str;
     __be32 ip;
     struct blacklist_entry *entry, *tmp;
-    int ret = count;
 
-    if (count > 128)
+    if (count > sizeof(kbuf) - 1)
         return -EINVAL;
 
-    kbuf = kzalloc(count + 1, GFP_KERNEL);
-    if (!kbuf)
-        return -ENOMEM;
-
-    if (copy_from_user(kbuf, buf, count)) {
-        kfree(kbuf);
+    if (copy_from_user(kbuf, buf, count))
         return -EFAULT;
-    }
     kbuf[count] = '\0';
 
     cmd = strim(kbuf);
     ip_str = strchr(cmd, ' ');
-    if (!ip_str) {
-        ret = -EINVAL;
-        goto out;
-    }
+    if (!ip_str)
+        return -EINVAL;
     *ip_str++ = '\0';
     ip_str = strim(ip_str);
 
-    if (!in4_pton(ip_str, -1, (u8 *)&ip, '\0', NULL)) {
-        ret = -EINVAL;
-        goto out;
-    }
+    if (!in4_pton(ip_str, -1, (u8 *)&ip, '\0', NULL))
+        return -EINVAL;
 
     if (strcmp(cmd, "add") == 0) {
-        bool exists = false;
-        spin_lock(&blacklist_lock);
-        list_for_each_entry(entry, &blacklist, list) {
-            if (entry->ip == ip) {
-                exists = true;
-                break;
-            }
-        }
-        spin_unlock(&blacklist_lock);
-
-        if (!exists) {
+        if (!is_blacklisted(ip)) {
             entry = kmalloc(sizeof(*entry), GFP_KERNEL);
-            if (!entry) {
-                ret = -ENOMEM;
-                goto out;
-            }
+            if (!entry)
+                return -ENOMEM;
             entry->ip = ip;
             spin_lock(&blacklist_lock);
             list_add_tail(&entry->list, &blacklist);
@@ -165,12 +127,10 @@ static ssize_t proc_write(struct file *file, const char __user *buf,
         spin_unlock(&blacklist_lock);
         pr_info("Chrdev: removed %pI4\n", &ip);
     } else {
-        ret = -EINVAL;
+        return -EINVAL;
     }
 
-out:
-    kfree(kbuf);
-    return ret;
+    return count;
 }
 
 static const struct proc_ops proc_fops = {
@@ -180,18 +140,13 @@ static const struct proc_ops proc_fops = {
 
 static int __init Chrdev_init(void)
 {
-    int ret;
-
     nfho.hook     = hook_func_out;
     nfho.hooknum  = NF_INET_LOCAL_OUT;
     nfho.pf       = PF_INET;
     nfho.priority = NF_IP_PRI_FIRST;
 
-    ret = nf_register_net_hook(&init_net, &nfho);
-    if (ret) {
-        pr_err("Chrdev: failed to register netfilter hook\n");
-        return ret;
-    }
+    if (nf_register_net_hook(&init_net, &nfho))
+        return -1;
 
     proc_entry = proc_create("ip_blacklist", 0666, NULL, &proc_fops);
     if (!proc_entry) {
